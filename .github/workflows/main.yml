@@ -1,47 +1,57 @@
-name: Render Arabic video
+name: Render coachingg101 video
 
 on:
   workflow_dispatch:
-
-defaults:
-  run:
-    working-directory: metabolic-score-studio-ar
+    inputs:
+      quality:
+        description: "Manim quality flag"
+        type: choice
+        default: "-qh"
+        options: ["-ql", "-qm", "-qh"]
+  push:
+    branches: [main]
+    paths: ["scene.py", "script_data.py", "narrate.py", "requirements.txt"]
 
 jobs:
   render:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.11"
+          cache: pip
 
-      - name: Install Python packages
-        run: pip install edge-tts gTTS imageio-ffmpeg
-
-      - name: Check project files
+      - name: System libraries (ffmpeg, espeak-ng, cairo, pango)
         run: |
-          ls scripts
-          test -f scripts/build_audio.py
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg espeak-ng libcairo2-dev libpango1.0-dev pkg-config python3-dev
 
-      - name: Build Arabic narration, timing and sound effects
-        run: python3 scripts/build_audio.py
+      - name: Python packages
+        run: pip install -r requirements.txt
 
-      - name: Install dependencies
-        run: npm install
+      - name: Cache Kokoro model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: kokoro-model-v1
 
-      - name: Render
-        run: npx remotion render src/index.ts MetabolicMasterAR out/prediabetes-explainer-ar.mp4
+      - name: Generate AI narration
+        run: python narrate.py
+
+      - name: Render video with Manim
+        run: manim ${{ inputs.quality || '-qh' }} scene.py CoachingVideo
+
+      - name: Collect output
+        run: |
+          mkdir -p out
+          find media/videos -name "CoachingVideo.mp4" -exec cp {} out/equilibrium_coachingg101.mp4 \;
+          ls -lh out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: prediabetes-explainer-ar
-          path: |
-            metabolic-score-studio-ar/out/prediabetes-explainer-ar.mp4
-            metabolic-score-studio-ar/public/voiceover-ar.mp3
+          name: equilibrium-video
+          path: out/equilibrium_coachingg101.mp4
+          if-no-files-found: error
